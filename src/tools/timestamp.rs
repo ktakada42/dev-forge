@@ -1,5 +1,5 @@
 use jiff::civil::DateTime;
-use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
+use jiff::tz::{self, AmbiguousOffset, Offset, TimeZone, TimeZoneDatabase};
 use jiff::{Timestamp, ZonedDateTime};
 
 const MILLIS_THRESHOLD: i64 = 1_000_000_000_000;
@@ -44,7 +44,7 @@ fn timestamp_to_datetime(ts: i64, tz: Option<&str>) -> Result<String, String> {
 fn datetime_to_timestamp(input: &str, tz: Option<&str>) -> Result<String, String> {
     // RFC3339 carries its own timezone — ignore `tz` argument.
     if let Ok(instant) = input.parse::<Timestamp>() {
-        return Ok(instant.as_second().to_string());
+        return Ok(floor_second(instant).to_string());
     }
 
     for fmt in &["%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S"] {
@@ -60,17 +60,31 @@ fn datetime_to_timestamp(input: &str, tz: Option<&str>) -> Result<String, String
     Err(format!("Cannot parse: {}", input))
 }
 
+/// Whole seconds since the epoch, rounded down. `as_second` truncates toward
+/// zero, which is one second late for fractional datetimes before 1970.
+fn floor_second(instant: Timestamp) -> i128 {
+    instant.as_nanosecond().div_euclid(1_000_000_000)
+}
+
 // ─── timezone helpers ─────────────────────────────────────────────────────────
 
 /// An IANA name first, then a `+HH:MM` / `-HH:MM` fixed offset.
 fn resolve_tz(name: &str) -> Result<TimeZone, String> {
-    if let Ok(zone) = TimeZone::get(name) {
+    if let Some(zone) = lookup_iana(tz::db(), name) {
         Ok(zone)
     } else if let Some(fixed) = parse_fixed_offset(name) {
         Ok(TimeZone::fixed(fixed))
     } else {
         Err(tz_error(name))
     }
+}
+
+/// Look `name` up in `db`, then in the copy built into the binary. Some systems
+/// ship a partial database, e.g. without legacy names such as `US/Pacific`.
+fn lookup_iana(db: &TimeZoneDatabase, name: &str) -> Option<TimeZone> {
+    db.get(name)
+        .or_else(|_| TimeZoneDatabase::bundled().get(name))
+        .ok()
 }
 
 fn fmt_zoned(dt: &ZonedDateTime) -> (String, String) {
@@ -291,6 +305,41 @@ mod tests {
     fn unparseable_input_returns_error() {
         let e = convert("not-a-date", None).unwrap_err();
         assert!(e.contains("Cannot parse"));
+    }
+
+    #[test]
+    fn rfc3339_fraction_rounds_down() {
+        assert_eq!(convert("1969-12-31T23:59:59.5Z", None).unwrap(), "-1");
+        assert_eq!(
+            convert("1960-01-01T00:00:00.25+09:00", None).unwrap(),
+            "-315651600"
+        );
+        assert_eq!(convert("2025-01-01T00:00:00.5Z", None).unwrap(), "1735689600");
+    }
+
+    #[test]
+    fn iso8601_variants_are_accepted() {
+        for input in [
+            "2025-01-01T00:00Z",
+            "20250101T000000Z",
+            "2025-01-01T09:00:00+0900",
+            "2025-01-01T09:00:00+09:00[Asia/Tokyo]",
+        ] {
+            assert_eq!(convert(input, None).unwrap(), "1735689600", "{input}");
+        }
+    }
+
+    // ── lookup_iana ──────────────────────────────────────────────────────────
+
+    #[test]
+    fn iana_name_missing_from_database_uses_bundled_copy() {
+        let empty = TimeZoneDatabase::none();
+        let zone = lookup_iana(&empty, "US/Pacific").unwrap();
+        assert_eq!(
+            zone.to_offset(Timestamp::UNIX_EPOCH).seconds(),
+            -8 * 3600
+        );
+        assert!(lookup_iana(&empty, "Nope/Zone").is_none());
     }
 
     // ── parse_fixed_offset ───────────────────────────────────────────────────

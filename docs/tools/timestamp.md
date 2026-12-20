@@ -56,6 +56,11 @@ RFC 3339 carries its own offset, so `--tz` is ignored for that form. The other
 two have no timezone of their own: they are read in `--tz` if given, and in
 your local timezone otherwise.
 
+Close ISO 8601 variants of the RFC 3339 form are accepted as well: seconds left
+out (`2025-06-13T15:19Z`), the basic format (`20250613T151905Z`), a short offset
+(`+0900` or `+09`), and a trailing zone name (`+09:00[Asia/Tokyo]`). An offset
+or `Z` is always required. A fraction of a second is dropped, rounding down.
+
 ## Timezones
 
 `--tz` accepts an IANA name or a fixed UTC offset:
@@ -64,13 +69,14 @@ your local timezone otherwise.
 Asia/Tokyo   UTC   America/New_York   Europe/London   +09:00   -05:00
 ```
 
-An offset must be written in full, sign and minutes included (`+09:00`, not
-`+9` or `+0900`).
+An offset given to `--tz` must be written in full, sign and minutes included
+(`+09:00`, not `+9` or `+0900`).
 
 IANA names are matched without regard to case, so `asia/tokyo` works too. The
 time zone database comes from your system (`/usr/share/zoneinfo` on macOS and
-Linux), so it stays as current as your OS. Where the system has none, such as
-a minimal container, `forge` falls back to a copy built into the binary.
+Linux), so it stays as current as your OS. Names the system does not have, as
+in a minimal container or where legacy names like `US/Pacific` are packaged
+separately, are looked up in a copy built into the binary.
 
 In interactive mode there is no flag to pass, so the timezone goes on the line
 after the value:
