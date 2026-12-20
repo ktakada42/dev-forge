@@ -67,6 +67,11 @@ Asia/Tokyo   UTC   America/New_York   Europe/London   +09:00   -05:00
 An offset must be written in full, sign and minutes included (`+09:00`, not
 `+9` or `+0900`).
 
+IANA names are matched without regard to case, so `asia/tokyo` works too. The
+time zone database comes from your system (`/usr/share/zoneinfo` on macOS and
+Linux), so it stays as current as your OS. Where the system has none, such as
+a minimal container, `forge` falls back to a copy built into the binary.
+
 In interactive mode there is no flag to pass, so the timezone goes on the line
 after the value:
 
@@ -89,7 +94,8 @@ therefore a datetime in your local timezone, not a date with a timezone of
 | --- | --- |
 | `Unknown timezone: '...'` | Not an IANA name and not a `+HH:MM` offset |
 | `Cannot parse: ...` | The value is neither an integer nor one of the formats above |
-| `Invalid timestamp` | The integer is outside the range of representable dates |
+| `Invalid timestamp` | The integer is outside the supported range, the years -9999 to 9999 |
+| `Datetime out of range` | The datetime is valid, but falls outside the years -9999 to 9999 once converted to UTC |
 | `Ambiguous datetime in specified timezone` | The wall-clock time does not exist, or exists twice, because of a DST transition |
 
 ---
