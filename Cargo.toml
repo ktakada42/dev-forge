@@ -1,6 +1,6 @@
 [package]
 name = "dev-forge"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 description = "Interactive, offline CLI REPL for developer transformations (Base64, JWT, URL, timestamps). Zero network requests, zero logging — safe for secrets."
 license = "MIT"
